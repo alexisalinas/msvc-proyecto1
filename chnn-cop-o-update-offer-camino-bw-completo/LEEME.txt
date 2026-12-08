@@ -1,0 +1,9 @@
+chnn-cop-o-update-offer - version "camino BW" - proyecto completo (para revisar)
+
+Incluye: src/main (32 clases) con src/main/resources/application.yml, src/test (20 pruebas + 2 de apoyo),
+docs/ (4 documentos), spotbugs-exclude.xml (va en la raiz; el pom debe apuntarle con <excludeFilterFile>)
+y POM-JACOCO-UTILS.xml (bloque para excluir com/banamex/app/utils/** de JaCoCo).
+Ya no existe application-suppression.yml.
+
+No incluye: pom.xml, las dos guias largas, la version en ingles ni la libreria chnn-cop-lib-operation-db.
+No se pudo compilar ni correr pruebas en el entorno donde se preparo: corre mvn clean verify.

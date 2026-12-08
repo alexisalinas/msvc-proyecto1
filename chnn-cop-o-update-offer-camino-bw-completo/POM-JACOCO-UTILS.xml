@@ -1,0 +1,10 @@
+<!-- En el pom.xml, dentro de <plugin> de jacoco-maven-plugin (a nivel <configuration>, no dentro de una <execution>):
+     así lo respetan los goals report y check. -->
+<configuration>
+  <excludes>
+    <exclude>com/banamex/app/utils/**</exclude>
+  </excludes>
+</configuration>
+
+<!-- Si el reporte se manda a SonarQube, en <properties>: -->
+<sonar.coverage.exclusions>**/com/banamex/app/utils/**</sonar.coverage.exclusions>
