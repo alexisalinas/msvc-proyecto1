@@ -1,0 +1,253 @@
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: chnn-cop-o-update-offer
+  annotations:
+    ConfigMapVersion: "2"
+data:
+  application-GT1ECSDEV1.yaml: |-
+    version:
+      cm: 1
+
+    server:
+      port: 8080
+
+    spring:
+      main:
+        web-application-type: servlet
+        lazy-initialization: true                 # the EMS connects on first use
+      datasource:
+        url: ${DB_URL:jdbc:oracle:thin:@//MXCPO2U.oraas.dyn.nsroot.net:8889/MXCPO2U}
+        driver-class-name: oracle.jdbc.OracleDriver
+        username: ${DB_USER:RMXCOP4}
+        password: ${DB_PASSWORD}                  # viene del Secret, sin default
+      jpa:
+        database-platform: org.hibernate.dialect.OracleDialect
+        properties:
+          hibernate:
+            boot:
+              allow_jdbc_metadata_access: false
+        hibernate:
+          ddl-auto: none
+        open-in-view: false
+      application:
+        name: chnn-cop-o-update-offer
+      cloud:
+        compatibility-verifier:
+          enabled: false
+
+    CONSUMER_APP: chnn-cop-o-update-offer
+
+    eureka:
+      client:
+        enabled: false
+
+    management:
+      endpoint:
+        shutdown:
+          enabled: false                          # no exponer shutdown en un ambiente compartido
+        metrics:
+          enabled: true
+        health:
+          show-details: always
+      endpoints:
+        web:
+          base-path: /actuator
+          exposure:
+            include:
+              - health
+              - info
+              - metrics
+      health:
+        default:
+          enabled: true
+
+    digital-engineering:
+      exception:
+        handler:
+          global:
+            enabled: 'true'
+      logger:
+        headers:
+          enabled: 'true'
+
+    logging:
+      pattern:
+        level: '[%X{data}%thread] [%X{X-B3-TraceId:-}] - %5p'
+      level:
+        org.springframework.web: DEBUG
+        com.banamex.cops: DEBUG
+
+    update-offer:
+      ems:
+        queue: citi.gcg.la.cop_163621.mx_card.offer.update
+        timeout-seconds: 7
+        dry-run: false                            # true = only writes to the log, does not send
+        message-format: both                      # both | properties | xml
+        event-namespace: www.tibco.com/be/ontology/OfferEngine/Events/UpdateOffer
+        time-to-live-ms: 0                        # 0 = never expires
+        body-element: UpdateOffer
+        envelope: false
+        xml-namespace: false
+        meta-in-body: true                        # _nm_ and _ns_ also as body elements (in the properties they are always present)
+      response:
+        error-code: ERROR
+        error-text: "Error update offer {dateTime}. Falló en {step}: {detail}"
+        date-format: "yyyy/MM/dd HH:mm:ss"
+        kafka-success-text: "Successfully send offer to {destination} {dateTime}"
+        kafka-disabled-text: "Envío del evento desactivado: no hay destino activo {dateTime}"
+        kafka-dry-run-text: "{destination} en dry-run: el mensaje no se publicó {dateTime}"
+        kafka-error-text: "Error send offer to {destination} {dateTime}. Falló en {step}: {detail}"
+      timezone:
+        ecrm-time-zone: US/Central                # zone of the dates in the response texts and in the event
+
+    # Library chnn-cop-lib-errors-handling: the app does not start without these properties
+    messages:
+      header:
+        errorMessage: "Header error"
+        missingMessage: "is missing"
+        invalidMessage: "is invalid"
+        unsupportedMessage: "Unsupported media type"
+        name:
+          clientId: client_id
+          authorization: Authorization
+          accept: Accept
+          uuid: uuid
+          acceptLanguage: Accept-Language
+          contentType: Content-Type
+          channelId: ChannelId
+          sid: sid
+          businessCode: businessCode
+          countryCode: countryCode
+
+    digital-integration:
+      messaging:
+        jms:
+          broker-config:
+            username: ${EMS_USER:rmx_uat_usr}
+            password: ${EMS_PASSWORD}             # viene del Secret
+            sessionCacheSize: 10
+            receiveTimeout: 30000
+            ssl:
+              identity: ${EMS_CERT_PATH:/opt/certs/rmx_uat_usr.ca1.cert.p12}   # ruta dentro del pod
+              identityEncoding: "PKCS12"
+              password: ${EMS_CERT_PASSWORD}      # viene del Secret
+              debugTrace: false
+              trace: false
+              vendor: "j2se"
+              enableVerifyHost: false             # testing only
+              enableVerifyHostName: false
+          platforms:
+            - platformId: "banamex-cops"
+              enabled: true
+              primary: 1
+              contingency: 0
+              connections:
+                - id: "ems-update-offer-1"
+                  datacenter: 10
+                  readyToServe: true
+                  name: "EmsConnectionUpdateOffer"
+                  jmsTemplateName: "updateOfferJmsTemplate"  # must match the @Bean in JmsConfig
+                  brokerUrl: "ssl://mwlgc-tibla18u.lac.nsroot.net:45143"
+                  username: ${digital-integration.messaging.jms.broker-config.username}
+                  password: ${digital-integration.messaging.jms.broker-config.password}
+                  sessionCacheSize: ${digital-integration.messaging.jms.broker-config.sessionCacheSize}
+                  receiveTimeout: ${digital-integration.messaging.jms.broker-config.receiveTimeout}
+                  connAttemptCount: 3
+                  connAttemptDelay: 1000
+                  connAttemptTimeout: 5000
+                  reconnAttemptCount: 3
+                  reconnAttemptDelay: 1000
+                  reconnAttemptTimeout: 5000
+                  ssl:
+                    identity: ${digital-integration.messaging.jms.broker-config.ssl.identity}
+                    identityEncoding: ${digital-integration.messaging.jms.broker-config.ssl.identityEncoding}
+                    password: ${digital-integration.messaging.jms.broker-config.ssl.password}
+                    debugTrace: ${digital-integration.messaging.jms.broker-config.ssl.debugTrace}
+                    trace: ${digital-integration.messaging.jms.broker-config.ssl.trace}
+                    vendor: ${digital-integration.messaging.jms.broker-config.ssl.vendor}
+                    enableVerifyHost: ${digital-integration.messaging.jms.broker-config.ssl.enableVerifyHost}
+                    enableVerifyHostName: ${digital-integration.messaging.jms.broker-config.ssl.enableVerifyHostName}
+            - platformId: "banamex-cops-alterno"
+              enabled: ${offer.alternate-ems.enabled}
+              primary: 1
+              contingency: 0
+              connections:
+                - id: "ems-alterno-1"
+                  datacenter: 10
+                  readyToServe: ${offer.alternate-ems.enabled}
+                  name: "EmsConnectionAlternate"
+                  jmsTemplateName: ${offer.alternate-ems.jms-template-name}
+                  brokerUrl: ${digital-integration.messaging.jms.platforms[0].connections[0].brokerUrl}   # same EMS, user and certificate as the main connection
+                  username: ${digital-integration.messaging.jms.broker-config.username}
+                  password: ${digital-integration.messaging.jms.broker-config.password}
+                  sessionCacheSize: ${digital-integration.messaging.jms.broker-config.sessionCacheSize}
+                  receiveTimeout: ${digital-integration.messaging.jms.broker-config.receiveTimeout}
+                  connAttemptCount: 3
+                  connAttemptDelay: 1000
+                  connAttemptTimeout: 5000
+                  reconnAttemptCount: 3
+                  reconnAttemptDelay: 1000
+                  reconnAttemptTimeout: 5000
+                  ssl:
+                    identity: ${digital-integration.messaging.jms.broker-config.ssl.identity}
+                    identityEncoding: ${digital-integration.messaging.jms.broker-config.ssl.identityEncoding}
+                    password: ${digital-integration.messaging.jms.broker-config.ssl.password}
+                    debugTrace: ${digital-integration.messaging.jms.broker-config.ssl.debugTrace}
+                    trace: ${digital-integration.messaging.jms.broker-config.ssl.trace}
+                    vendor: ${digital-integration.messaging.jms.broker-config.ssl.vendor}
+                    enableVerifyHost: ${digital-integration.messaging.jms.broker-config.ssl.enableVerifyHost}
+                    enableVerifyHostName: ${digital-integration.messaging.jms.broker-config.ssl.enableVerifyHostName}
+          queues-config:
+            - platformId: "banamex-cops"
+              post:
+                - csi: 10
+                  queues:
+                    - channel: update-offer
+                      queue:
+                        - send: ${update-offer.ems.queue}
+                    - channel: kafka
+                      queue:
+                        - send: ${offer.kafka.queue}
+            - platformId: "banamex-cops-alterno"
+              post:
+                - csi: 10
+                  queues:
+                    - channel: alternate-ems
+                      queue:
+                        - send: ${offer.alternate-ems.queue}
+        security:
+          allowed-ip-addresses: "0:0:0:0:0:0:0:1,10.0.0.0/8,127.0.0.1"
+          path-secured: /api/private/v1/information-technologies/ems/messages/connector/**
+          actuator-path: /actuator/**
+
+    offer:
+      kafka:
+        mode: jms                                 # jms | dry-run (dry-run: log only, on all destinations)
+        bridge-enabled: false                     # true = sends to the Kafka bridge queue and does NOT use the alternate EMS
+        send-without-db-rows: true                # true = if the query does not return the offer, it sends anyway with the DB fields empty
+        delay-ms: 200
+        queue: citi.gcg.la.cop_163621.mx_dm.raw.cops-offer-fulfillment-req
+        message-format: json                      # json | envelope
+        offer-prefix: "off:mx:"
+        wave-prefix: "wvch:"
+        key-separator: ":"
+        omit-nulls: true
+        mask-card-number: false
+        max-attempts: 3
+        retry-backoff-ms: 500
+        time-to-live-ms: ${update-offer.ems.time-to-live-ms:0}
+        producer-csi: "163621"
+        event-name: Updateofferrequest
+        event-version: "1.0"
+        country-code: MX
+        business-code: DM
+        executor-core-size: 2
+        executor-max-size: 4
+        executor-queue-capacity: 100
+      alternate-ems:
+        enabled: true                             # true = sends the event (JSON) to the alternate EMS queue; only if bridge-enabled is false
+        jms-template-name: alternateEmsJmsTemplate  # same as the jmsTemplateName of its connection
+        queue: citi.gcg.la.cop_163621.mx_dm.raw.cops-offer-fulfillment-req   # the same as offer.kafka.queue
+        message-format: json                      # json | envelope
+        time-to-live-ms: 0
