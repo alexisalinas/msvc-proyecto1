@@ -1,0 +1,134 @@
+spring:
+  application:
+    name: chnn-cop-o-control-tower
+  main:
+    lazy-initialization: true
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+control-tower:
+  backend:
+    # true: responde sin llamar al backend (para arrancar y probar el contrato).
+    # false: requiere un bean FulfillmentSender real (EMS, BD, etc.).
+    dry-run: true
+  response:
+    success-code: "200"
+    success-description: "successful"
+
+digital-integration:
+  messaging:
+    jms:
+      broker-config:
+        username: ${EMS_USER:rmx_uat_usr}
+        password: ${EMS_PASSWORD:rmxusr}
+        sessionCacheSize: 10
+        receiveTimeout: 30000
+        ssl:
+          identity: ${EMS_CERT_PATH:C:/Users/AS82906/certs/rmx_uat_usr.ca1.cert.p12}
+          identityEncoding: "PKCS12"
+          password: ${EMS_CERT_PASSWORD:rmxusr}
+          debugTrace: false
+          trace: false
+          vendor: "j2se"
+          enableVerifyHost: false                 # solo pruebas
+          enableVerifyHostName: false
+      platforms:
+        - platformId: "banamex-cops"
+          enabled: true
+          primary: 1
+          contingency: 0
+          connections:
+            - id: "ems-control-tower-1"
+              datacenter: 10
+              readyToServe: true
+              name: "EmsConnectionControlTower"
+              jmsTemplateName: "controlTowerJmsTemplate"   # igual al @Bean de JmsConfig
+              brokerUrl: ${EMS_BROKER_URL:ssl://mwlgc-tibla18u.lac.nsroot.net:45143}
+              username: ${digital-integration.messaging.jms.broker-config.username}
+              password: ${digital-integration.messaging.jms.broker-config.password}
+              sessionCacheSize: ${digital-integration.messaging.jms.broker-config.sessionCacheSize}
+              receiveTimeout: ${digital-integration.messaging.jms.broker-config.receiveTimeout}
+              connAttemptCount: 3
+              connAttemptDelay: 1000
+              connAttemptTimeout: 5000
+              reconnAttemptCount: 3
+              reconnAttemptDelay: 1000
+              reconnAttemptTimeout: 5000
+              ssl:
+                identity: ${digital-integration.messaging.jms.broker-config.ssl.identity}
+                identityEncoding: ${digital-integration.messaging.jms.broker-config.ssl.identityEncoding}
+                password: ${digital-integration.messaging.jms.broker-config.ssl.password}
+                debugTrace: ${digital-integration.messaging.jms.broker-config.ssl.debugTrace}
+                trace: ${digital-integration.messaging.jms.broker-config.ssl.trace}
+                vendor: ${digital-integration.messaging.jms.broker-config.ssl.vendor}
+                enableVerifyHost: ${digital-integration.messaging.jms.broker-config.ssl.enableVerifyHost}
+                enableVerifyHostName: ${digital-integration.messaging.jms.broker-config.ssl.enableVerifyHostName}
+      queues-config:
+        - platformId: "banamex-cops"
+          post:
+            - csi: 10
+              queues:
+                - channel: kafka
+                  queue:
+                    - send: ${offer.kafka.queue}
+                - channel: alternate-ems
+                  queue:
+                    - send: ${offer.alternate-ems.queue}
+    security:
+      allowed-ip-addresses: "0:0:0:0:0:0:0:1,10.0.0.0/8,127.0.0.1"
+      path-secured: /api/private/v1/information-technologies/ems/messages/connector/**
+      actuator-path: /actuator/**
+
+offer:
+  kafka:
+    mode: jms                                     # jms | dry-run (dry-run: solo log, en todos los destinos)
+    bridge-enabled: false                         # true = cola del puente a Kafka y NO usa el EMS alterno
+    jms-template-name: controlTowerJmsTemplate
+    queue: citi.gcg.la.cop_163621.mx_card.controltower.sernder.msg
+    message-format: json                          # json | envelope
+    omit-nulls: true
+    mask-card-number: false
+    max-attempts: 3
+    retry-backoff-ms: 500
+    time-to-live-ms: 0                            # 0 = no expira
+    producer-csi: "163621"
+    event-name: FulfillParametricOffer
+    event-version: "1.0"
+    country-code: MX
+    business-code: DM
+    time-zone: US/Central
+    executor-core-size: 2
+    executor-max-size: 4
+    executor-queue-capacity: 100
+  alternate-ems:
+    enabled: true                                 # solo se usa si bridge-enabled es false
+    jms-template-name: controlTowerJmsTemplate
+    queue: citi.gcg.la.cop_163621.mx_card.controltower.sernder.msg
+    message-format: json                          # json | envelope
+    time-to-live-ms: 0
+
+# Bloque obligatorio de chnn-cop-lib-errors-handling: la app no arranca sin el.
+messages:
+  header:
+    errorMessage: "Header error"
+    missingMessage: "is missing"
+    invalidMessage: "is invalid"
+    unsupportedMessage: "Unsupported media type"
+    name:
+      clientId: client_id
+      authorization: Authorization
+      accept: Accept
+      uuid: uuid
+      acceptLanguage: Accept-Language
+      contentType: Content-Type
+      channelId: ChannelId
+      sid: sid
+      businessCode: businessCode
+      countryCode: countryCode
