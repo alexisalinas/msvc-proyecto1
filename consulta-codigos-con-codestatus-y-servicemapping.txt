@@ -1,0 +1,18 @@
+-- Códigos de fulfillment que traen codeStatus y serviceMapping
+-- Mismos filtros que usa el micro (y BW en startUpFulfillmentCodes).
+-- Usa en SoapUI un código de la lista que también esté en fulfillment-codestatus.valid-codes.
+
+SELECT cpfm.CPFM_FULFILLMENT_PROCESSID AS CODIGO,
+       COUNT(DISTINCT cpfm.ROWID)      AS FILAS_CODE_STATUS,
+       COUNT(DISTINCT cpsm.ROWID)      AS FILAS_SERVICE_MAPPING
+  FROM COP_PRMTC_FULFILLMENT_MAPPING cpfm
+  JOIN COP_PRMTC_SERVICE_MAPPING cpsm
+    ON cpsm.CPSM_FULFILLMENT_PROCESSID = cpfm.CPFM_FULFILLMENT_PROCESSID
+   AND cpsm.CPSM_CHANNEL_ID IN ('ATM','CBOL','MOBILE_APP','IVR')
+   AND cpsm.CPSM_STATUS = 'APPROVED'
+ WHERE (cpfm.CPFM_MAPPING_ID IN (SELECT CPSM_MAPPING_ID FROM COP_PRMTC_SERVICE_MAPPING
+                                  WHERE CPSM_STATUS = 'APPROVED')
+        OR cpfm.CPFM_MAPPING_ID IS NULL)
+   AND cpfm.CPFM_RECORD_TYPE IN ('STATUSCODE','TEMPLATEDATA','REQUESTFIELD','SMSTEMPLATE')
+ GROUP BY cpfm.CPFM_FULFILLMENT_PROCESSID
+ ORDER BY 2 DESC;
