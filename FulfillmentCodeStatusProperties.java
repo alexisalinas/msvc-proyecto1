@@ -20,8 +20,11 @@ public class FulfillmentCodeStatusProperties {
   /** Códigos de fulfillment que tienen configuración; cualquier otro es no válido. */
   private List<String> validCodes = new ArrayList<>();
 
-  /** Cada cuánto se vuelve a consultar la configuración en la BD. */
-  private Duration refreshInterval = Duration.ofHours(24);
+  /** Cron del refresco diario (segundo, minuto, hora, día, mes, día de la semana). */
+  private String refreshCron = "0 0 2 * * *";
+
+  /** Zona horaria del cron del refresco. */
+  private String refreshZone = "America/Mexico_City";
 
   /** Cuánto esperar para reintentar si un refresco falla. */
   private Duration retryInterval = Duration.ofMinutes(5);

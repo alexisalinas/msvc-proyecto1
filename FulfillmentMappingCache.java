@@ -19,12 +19,12 @@ import org.springframework.stereotype.Component;
  * Guarda en memoria la configuración de todos los códigos de fulfillment.
  *
  * <p>La primera carga se hace en el primer request: se consultan todas las filas y se separan
- * por código. Desde ahí cada request lee de memoria. Cuando pasa {@code refresh-interval} (24 h
- * por defecto), el siguiente request vuelve a consultar la BD y reemplaza los datos.
+ * por código. Desde ahí cada request lee de memoria. {@link FulfillmentMappingRefreshJob} llama a
+ * {@link #refresh()} todos los días a la hora del yml para volver a consultar la BD.
  *
  * <p>Si la primera carga falla, no se guarda nada y el siguiente request la reintenta. Si falla
- * un refresco, se siguen usando los datos anteriores y se reintenta después de {@code
- * retry-interval} (5 min por defecto).
+ * un refresco, se siguen usando los datos anteriores y el primer request después de {@code
+ * retry-interval} (5 min por defecto) lo reintenta.
  */
 @Slf4j
 @Component
@@ -41,7 +41,7 @@ public class FulfillmentMappingCache {
   private final Clock clock;
 
   private volatile Snapshot snapshot;
-  private volatile Instant nextRefresh;
+  private volatile Instant retryAt;
 
   /**
    * Crea la caché con el reloj del sistema.
@@ -91,9 +91,18 @@ public class FulfillmentMappingCache {
     return snapshot().serviceMappingByCode().getOrDefault(fulfillmentCode, List.of());
   }
 
+  /**
+   * Vuelve a consultar la BD y reemplaza la configuración. Si falla, conserva los datos
+   * anteriores y deja programado el reintento para el primer request después de {@code
+   * retry-interval}. Si todavía no había datos y falla, el siguiente request hará la carga.
+   */
+  public synchronized void refresh() {
+    tryRefresh(snapshot);
+  }
+
   private Snapshot snapshot() {
     Snapshot current = snapshot;
-    if (current != null && !isDue()) {
+    if (current != null && !retryDue()) {
       return current;
     }
     synchronized (this) {
@@ -101,26 +110,29 @@ public class FulfillmentMappingCache {
       if (current == null) {
         current = load();
         snapshot = current;
-        nextRefresh = clock.instant().plus(properties.getRefreshInterval());
-      } else if (isDue()) {
-        current = refresh(current);
+        retryAt = null;
+      } else if (retryDue()) {
+        current = tryRefresh(current);
       }
       return current;
     }
   }
 
-  private boolean isDue() {
-    return !clock.instant().isBefore(nextRefresh);
+  private boolean retryDue() {
+    Instant pending = retryAt;
+    return pending != null && !clock.instant().isBefore(pending);
   }
 
-  private Snapshot refresh(Snapshot current) {
+  private Snapshot tryRefresh(Snapshot current) {
     try {
       Snapshot loaded = load();
       snapshot = loaded;
-      nextRefresh = clock.instant().plus(properties.getRefreshInterval());
+      retryAt = null;
       return loaded;
     } catch (RuntimeException e) {
-      nextRefresh = clock.instant().plus(properties.getRetryInterval());
+      if (current != null) {
+        retryAt = clock.instant().plus(properties.getRetryInterval());
+      }
       log.error(
           "No se pudo refrescar la configuración de fulfillment; se siguen usando los datos "
               + "anteriores y se reintenta en {}",
