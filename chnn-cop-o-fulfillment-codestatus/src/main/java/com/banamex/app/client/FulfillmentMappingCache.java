@@ -3,6 +3,7 @@ package com.banamex.app.client;
 import com.banamex.app.config.FulfillmentCodeStatusProperties;
 import com.banamex.app.dto.CodeStatus;
 import com.banamex.app.dto.ServiceMapping;
+import com.banamex.app.repository.FulfillmentMappingRepository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Clock;
 import java.time.Instant;
@@ -36,7 +37,7 @@ public class FulfillmentMappingCache {
   /** Código de host que identifica las filas de un código de fulfillment no válido. */
   static final String INVALID_HOST_CODE = "-99";
 
-  private final FulfillmentMappingClient client;
+  private final FulfillmentMappingRepository repository;
   private final FulfillmentCodeStatusProperties properties;
   private final Clock clock;
 
@@ -46,18 +47,20 @@ public class FulfillmentMappingCache {
   /**
    * Crea la caché con el reloj del sistema.
    *
-   * @param client cliente de la librería de BD
+   * @param repository consultas de la configuración en la BD
    * @param properties propiedades del yml
    */
   @Autowired
   public FulfillmentMappingCache(
-      FulfillmentMappingClient client, FulfillmentCodeStatusProperties properties) {
-    this(client, properties, Clock.systemUTC());
+      FulfillmentMappingRepository repository, FulfillmentCodeStatusProperties properties) {
+    this(repository, properties, Clock.systemUTC());
   }
 
   FulfillmentMappingCache(
-      FulfillmentMappingClient client, FulfillmentCodeStatusProperties properties, Clock clock) {
-    this.client = client;
+      FulfillmentMappingRepository repository,
+      FulfillmentCodeStatusProperties properties,
+      Clock clock) {
+    this.repository = repository;
     this.properties = properties;
     this.clock = clock;
   }
@@ -143,8 +146,8 @@ public class FulfillmentMappingCache {
   }
 
   private Snapshot load() {
-    List<CodeStatus> statuses = client.findAllCodeStatus();
-    List<ServiceMapping> mappings = client.findAllServiceMapping();
+    List<CodeStatus> statuses = repository.findAllCodeStatus();
+    List<ServiceMapping> mappings = repository.findAllServiceMapping();
     Snapshot loaded =
         new Snapshot(
             groupByCode(statuses, CodeStatus::getFulfillmentCode),
